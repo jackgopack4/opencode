@@ -41,6 +41,8 @@ export const AutomationTable = sqliteTable(
       agent: Agent.ID
       cursor?: string | null
     }>(),
+    /** Goes up whenever an edit replaces the trigger. A run settles the schedule only under the epoch it started in. */
+    epoch: integer().notNull().default(0),
     ...Timestamps,
   },
   (table) => [
