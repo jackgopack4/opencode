@@ -79,8 +79,6 @@ export type Record = {
   readonly timeout?: string
   readonly expiresAt?: number
   readonly state: Schema.Json | null
-  /** Goes up whenever an edit replaces the trigger, so a run that started before it doesn't move the new schedule. */
-  readonly epoch: number
   readonly history: History
   readonly created: number
   readonly updated: number
@@ -104,8 +102,11 @@ export type Run = {
   readonly claim: Claim
   /** Runs recorded when it started: if another process recorded one since, this run's result is dropped. */
   readonly runCount: number
-  /** If an edit replaced the trigger since, the run is still recorded but leaves the new schedule alone. */
-  readonly epoch: number
+  /**
+   * The trigger it started under. If an edit replaced it since, the run is still recorded but leaves the new schedule
+   * alone. Compared by value rather than a stored counter, so an older build sharing the database edits it safely.
+   */
+  readonly trigger: Automation.Trigger
   /** If an edit set new state since, the run's state is dropped. */
   readonly state: Schema.Json | null
   /** The slot a scheduled run consumes. */
@@ -209,7 +210,6 @@ export const decode = (row: Row): Result.Result<Record, string> => {
     ...(row.timeout !== null && { timeout: row.timeout }),
     ...(row.expires_at !== null && { expiresAt: row.expires_at }),
     state: columns.success.state,
-    epoch: row.epoch,
     history: {
       runCount: row.run_count,
       failures: row.failures,
@@ -269,7 +269,6 @@ export const encode = (record: Record) => {
     expires_at: record.expiresAt ?? null,
     timeout: record.timeout ?? null,
     state: record.state,
-    epoch: record.epoch,
     run_count: record.history.runCount,
     failures: record.history.failures,
     last_run_at: record.history.lastRunAt ?? null,
@@ -303,7 +302,6 @@ export const create = (
   directory: input.directory,
   ...definition(input),
   state: input.state,
-  epoch: 0,
   history: { runCount: 0, failures: 0 },
   created: now,
   updated: now,
@@ -330,7 +328,7 @@ const started = (plan: Plan): Schedule =>
 /** The run `record` starts, or undefined when it can't: it isn't active, or the slot isn't due yet. */
 export const claim = (record: Record, claim: Claim): Run | undefined => {
   const schedule = record.schedule
-  const run = { claim, runCount: record.history.runCount, epoch: record.epoch, state: record.state }
+  const run = { claim, runCount: record.history.runCount, trigger: schedule.trigger, state: record.state }
   if (schedule._tag === "Watch") return schedule.lifecycle._tag === "Active" && claim._tag === "Event" ? run : undefined
   const lifecycle = schedule.lifecycle
   if (lifecycle._tag !== "Active") return undefined
@@ -379,10 +377,9 @@ export const settle = (current: Record, run: Run, outcome: Outcome): Record | un
     state: outcome.state !== undefined && isDeepStrictEqual(current.state, run.state) ? outcome.state : current.state,
     history: outcome.ran === undefined ? history : { ...history, runCount: run.runCount + 1, lastRunAt: outcome.ran },
     updated: outcome.updated ?? current.updated,
-    schedule:
-      current.epoch === run.epoch
-        ? advance(current, run, outcome.ended, outcome.done === true, status)
-        : held(current.schedule, status),
+    schedule: isDeepStrictEqual(current.schedule.trigger, run.trigger)
+      ? advance(current, run, outcome.ended, outcome.done === true, status)
+      : held(current.schedule, status),
   }
 }
 
@@ -531,8 +528,7 @@ export const note = (current: Record, runCount: number, note: Note, now: number)
     : undefined
 
 /**
- * Applies an edit. Replacing the trigger starts the new one's schedule and moves to a new epoch, and a finished
- * automation runs again. Otherwise the schedule is kept, and a new or removed expiry restarts a finished watch, from
+ * Applies an edit. Replacing the trigger starts the new one's schedule, and a finished automation runs again. Otherwise the schedule is kept, and a new or removed expiry restarts a finished watch, from
  * now, or a finished repeating timer, at its next slot.
  */
 export const edit = (current: Record, change: Change, now: number): Record => {
@@ -543,7 +539,6 @@ export const edit = (current: Record, change: Change, now: number): Record => {
     directory: current.directory,
     ...definition(change),
     state: change.state === undefined ? current.state : change.state,
-    epoch: replaced ? current.epoch + 1 : current.epoch,
     history: { ...current.history, failures: 0 },
     created: current.created,
     updated: now,

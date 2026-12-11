@@ -995,7 +995,7 @@ const layer = Layer.effect(
       Effect.gen(function* () {
         const now = yield* Clock.currentTimeMillis
         yield* apply(record.id, (current) =>
-          current.epoch === run.epoch
+          isDeepStrictEqual(current.schedule.trigger, run.trigger)
             ? undefined
             : // An edit isn't a failure, so it neither backs off nor counts toward failures.
               AutomationLifecycle.note(

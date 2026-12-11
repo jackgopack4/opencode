@@ -92,7 +92,7 @@ describe("AutomationLifecycle", () => {
   test("claims a scheduled slot only once it is due and past its retry time", () => {
     const timer = created(timerPlan(every("10 minutes"), at(10)))
     expect(scheduled(timer, at(9))).toBeUndefined()
-    expect(scheduled(timer, at(10))).toMatchObject({ runCount: 0, epoch: 0, due: at(10) })
+    expect(scheduled(timer, at(10))).toMatchObject({ runCount: 0, trigger: every("10 minutes"), due: at(10) })
     const deferred = required(AutomationLifecycle.defer(timer, 0, at(20), { lastOutcome: "disabled" }, at(10)))
     expect(scheduled(deferred, at(15))).toBeUndefined()
     expect(scheduled(deferred, at(20))).toBeDefined()
@@ -141,7 +141,7 @@ describe("AutomationLifecycle", () => {
 
     // A new trigger keeps its own schedule; the run is still counted.
     const retimed = AutomationLifecycle.edit(timer, change(timerPlan(every("1 hour"), at(70))), at(10))
-    expect(retimed.epoch).toBe(1)
+    expect(retimed.schedule.trigger).toEqual(every("1 hour"))
     const afterRetime = required(AutomationLifecycle.settle(retimed, run, { ended: at(10), ran: at(10), done: true }))
     expect(afterRetime.history.runCount).toBe(1)
     expect(afterRetime.schedule.lifecycle).toEqual(AutomationLifecycle.TimerActive.make({ nextDue: at(70) }))
@@ -170,7 +170,7 @@ describe("AutomationLifecycle", () => {
     const timer = created(timerPlan(every("10 minutes"), at(10)))
     const deferred = required(AutomationLifecycle.defer(timer, 0, at(30), { lastOutcome: "failed" }, at(10)))
     const renamed = AutomationLifecycle.edit(deferred, change(timerPlan(every("10 minutes"), at(25))), at(15))
-    expect(renamed.epoch).toBe(0)
+    expect(renamed.schedule.trigger).toEqual(every("10 minutes"))
     expect(renamed.schedule.lifecycle).toEqual(AutomationLifecycle.TimerActive.make({ nextDue: at(10) }))
 
     const paused = required(AutomationLifecycle.pause(timer, at(1)))

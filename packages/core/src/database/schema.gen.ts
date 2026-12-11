@@ -78,7 +78,6 @@ const schema: Omit<DatabaseMigration.Imperative, "id"> = {
           \`retry_at\` integer,
           \`state\` text,
           \`event_position\` text,
-          \`epoch\` integer DEFAULT 0 NOT NULL,
           \`time_created\` integer NOT NULL,
           \`time_updated\` integer NOT NULL
         );

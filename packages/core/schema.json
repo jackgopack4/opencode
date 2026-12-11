@@ -1,8 +1,8 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "a3a2139b-8d40-46ee-9e96-45b22e8ff141",
-  "prevIds": ["3fcebf04-5dcd-46fb-806e-30a1ea45c6a4"],
+  "id": "3fcebf04-5dcd-46fb-806e-30a1ea45c6a4",
+  "prevIds": ["fa2b5922-2420-455d-9238-8bcf52b11b2a"],
   "ddl": [
     {
       "name": "account_state",
@@ -669,16 +669,6 @@
       "default": null,
       "generated": null,
       "name": "event_position",
-      "entityType": "columns",
-      "table": "automation"
-    },
-    {
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": "0",
-      "generated": null,
-      "name": "epoch",
       "entityType": "columns",
       "table": "automation"
     },
