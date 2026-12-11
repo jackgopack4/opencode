@@ -478,7 +478,7 @@ export const GENERATED_PROVIDER_PACKAGES: Readonly<Record<string, GeneratedProvi
   "@opencode/ai/providers/google-vertex/interactions-images": {
     load: () => import("@opencode/ai/providers/google-vertex/interactions-images"),
     provider: "google-vertex",
-    api: "google-interactions-images",
+    api: "interactions-images",
     kind: "image",
     auth: "access-token",
     url: "builds-own-url",
@@ -568,7 +568,7 @@ export const GENERATED_PROVIDER_PACKAGES: Readonly<Record<string, GeneratedProvi
   "@opencode/ai/providers/google/interactions-images": {
     load: () => import("@opencode/ai/providers/google/interactions-images"),
     provider: "google",
-    api: "google-interactions-images",
+    api: "interactions-images",
     kind: "image",
     auth: "api-key",
     url: "static",
