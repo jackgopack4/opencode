@@ -40,6 +40,18 @@ function hostSettings(specifier: string): Record<string, unknown> {
   return {}
 }
 
+// Distinct host settings used to prove a package actually derives its URL from provider settings.
+function altHostSettings(specifier: string): Record<string, unknown> | undefined {
+  const provider = specifier.split("/")[3]
+  if (provider === "alibaba") return { region: "us-east-1", workspaceID: "llm-probe-alt" }
+  if (provider === "amazon-bedrock") return { region: "eu-west-1" }
+  if (provider === "azure") return { resourceName: "probe-resource-alt" }
+  if (provider === "cloudflare-ai-gateway" || provider === "cloudflare-workers-ai")
+    return { accountId: "probe-account-alt", gatewayId: "probe-gateway-alt" }
+  if (provider?.startsWith("google-vertex")) return { project: "probe-project-alt", location: "europe-west4" }
+  return undefined
+}
+
 function attempt<A>(fn: () => A): { readonly ok: true; readonly value: A } | { readonly ok: false; readonly error: string } {
   try {
     return { ok: true, value: fn() }
@@ -114,7 +126,7 @@ export async function generate(): Promise<string> {
     const withCustomHost = attempt(() => buildModel(modelID, { ...host, provider: "custom-probe" }))
     const idFromSettings = withCustomHost.ok && String(withCustomHost.value.provider) === "custom-probe"
 
-    const url = await probeUrlBehavior(buildModel, modelID, probeRequest)
+    const url = await probeUrlBehavior(buildModel, modelID, host, altHostSettings(specifier), probeRequest)
     const auth = await probeAuthKind(buildModel, modelID, host, probeRequest)
 
     rows.push({ specifier, provider, api, kind, auth, url, idFromSettings })
@@ -136,20 +148,42 @@ type ProbeResult =
   | { readonly ok: true; readonly url: string; readonly headers: Record<string, string> }
   | { readonly ok: false; readonly error: string }
 
+async function resolvedUrl(
+  buildModel: ProbeModel,
+  modelID: string,
+  settings: Record<string, unknown>,
+  probeRequest: (model: unknown) => Promise<ProbeResult>,
+): Promise<string | undefined> {
+  const built = attempt(() => buildModel(modelID, settings))
+  if (!built.ok) return undefined
+  if (typeof built.value.api?.baseURL === "string") return built.value.api.baseURL
+  const res = await probeRequest(built.value)
+  return res.ok ? res.url : undefined
+}
+
 async function probeUrlBehavior(
   buildModel: ProbeModel,
   modelID: string,
+  host: Record<string, unknown>,
+  altHost: Record<string, unknown> | undefined,
   probeRequest: (model: unknown) => Promise<ProbeResult>,
 ): Promise<UrlBehavior> {
   const empty = attempt(() => buildModel(modelID, {}))
-  const emptyBaseURL = empty.ok ? empty.value.api?.baseURL : undefined
-  if (typeof emptyBaseURL === "string") {
-    const altRegion = attempt(() => buildModel(modelID, { region: "eu-west-1" }))
-    const altURL = altRegion.ok ? altRegion.value.api?.baseURL : undefined
-    return typeof altURL === "string" && altURL !== emptyBaseURL ? "builds-own-url" : "static"
+  if (!empty.ok || typeof empty.value.api?.baseURL !== "string") {
+    const err = empty.ok ? await probeRequest(empty.value) : { ok: false as const, error: empty.error }
+    if (!err.ok && err.error.includes("require a baseURL")) return "requires-base-url"
   }
-  const err = empty.ok ? await probeRequest(empty.value) : { ok: false as const, error: empty.error }
-  return !err.ok && err.error.includes("require a baseURL") ? "requires-base-url" : "builds-own-url"
+  // Only report `builds-own-url` when changing host settings demonstrably changes the resolved URL;
+  // any unrelated failure (such as a missing key) safely defaults to `static` so catalog URLs aren't dropped.
+  if (altHost) {
+    const cred = host.project ? { accessToken: "probe-tok" } : { apiKey: "probe-key" }
+    const [first, second] = await Promise.all([
+      resolvedUrl(buildModel, modelID, { ...host, ...cred }, probeRequest),
+      resolvedUrl(buildModel, modelID, { ...altHost, ...cred }, probeRequest),
+    ])
+    if (first !== undefined && second !== undefined && first !== second) return "builds-own-url"
+  }
+  return "static"
 }
 
 async function probeAuthKind(
