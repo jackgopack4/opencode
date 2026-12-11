@@ -88,6 +88,16 @@ impl TransportError {
     }
 }
 
+/// How a [`Transport`] treats `3xx` responses.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum RedirectMode {
+    /// Follow redirects inside the transport.
+    #[default]
+    Follow,
+    /// Return `3xx` responses as they are, so the caller decides which headers reach the next hop.
+    Manual,
+}
+
 /// Prepared outbound HTTP request.
 #[derive(Debug, Clone)]
 pub struct HttpRequest {
@@ -96,6 +106,7 @@ pub struct HttpRequest {
     /// Lowercase header names.
     pub headers: BTreeMap<String, String>,
     pub body: Option<Bytes>,
+    pub redirect: RedirectMode,
 }
 
 impl HttpRequest {
@@ -105,6 +116,7 @@ impl HttpRequest {
             url: url.into(),
             headers: BTreeMap::new(),
             body: None,
+            redirect: RedirectMode::Follow,
         }
     }
 
